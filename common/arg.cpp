@@ -2517,6 +2517,28 @@ common_params_context common_params_parser_init(common_params & params, llama_ex
         }
     ));
     add_opt(common_arg(
+        {"--moe-stream"}, "N",
+        "stream MoE expert weights from host RAM to the GPU when a token's matmul-id\n"
+        "batch size is >= N, instead of computing them on the CPU. N=1 enables it at\n"
+        "decode (batch=1) so a model larger than VRAM runs its expert matmuls on the\n"
+        "GPU, paging only the experts each token uses. NOTE: at decode this is PCIe-\n"
+        "bandwidth bound and is usually SLOWER than the CPU path on a single GPU; it\n"
+        "wins mainly with batched/parallel decode. Default 32 (CPU at decode). This\n"
+        "sets GGML_OP_OFFLOAD_MIN_BATCH for the CUDA backend.",
+        [](common_params & params, int value) {
+            params.moe_stream_min_batch = value;
+            // the CUDA backend reads this env var at device registration (which for the
+            // dynamically-loaded ggml-cuda backend happens at model load, after args).
+            char buf[16];
+            snprintf(buf, sizeof(buf), "%d", value);
+#ifdef _WIN32
+            _putenv_s("GGML_OP_OFFLOAD_MIN_BATCH", buf);
+#else
+            setenv("GGML_OP_OFFLOAD_MIN_BATCH", buf, 1);
+#endif
+        }
+    ));
+    add_opt(common_arg(
         {"--lora"}, "FNAME",
         "path to LoRA adapter (use comma-separated values to load multiple adapters)",
         [](common_params & params, const std::string & value) {
